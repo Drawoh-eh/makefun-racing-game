@@ -1,0 +1,9 @@
+const defs=[
+ {name:'Harbor Loop',theme:'harbor',width:118,points:[[0,-390],[190,-350],[340,-240],[390,-80],[350,40],[400,210],[280,340],[80,370],[-150,330],[-320,220],[-390,30],[-340,-170],[-180,-320]]},
+ {name:'Canyon Switchbacks',theme:'canyon',width:104,points:[[0,-440],[180,-390],[300,-270],[170,-175],[310,-70],[210,55],[320,195],[180,325],[-30,390],[-240,340],[-320,200],[-190,85],[-320,-40],[-180,-180],[-300,-300]]},
+ {name:'Summit Circuit',theme:'summit',width:112,points:[[0,-470],[220,-410],[360,-265],[380,-75],[300,90],[390,260],[235,390],[30,350],[-135,435],[-320,335],[-365,140],[-240,-20],[-355,-190],[-205,-355]]}
+];
+export const TRACKS=defs.map((d,index)=>({...d,index,length:0,sectors:[]}));
+for(const t of TRACKS){t.length=t.points.reduce((n,p,i)=>{const q=t.points[(i+1)%t.points.length];return n+Math.hypot(q[0]-p[0],q[1]-p[1])},0);t.sectors=t.points.map((_,i)=>i)}
+export function pointAt(track,distance,offset=0){const d=((distance%track.length)+track.length)%track.length;let walked=0;for(let i=0;i<track.points.length;i++){const a=track.points[i],b=track.points[(i+1)%track.points.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(walked+len>=d){const u=(d-walked)/len,tx=(b[0]-a[0])/len,ty=(b[1]-a[1])/len;return{x:a[0]+(b[0]-a[0])*u-ty*offset,y:a[1]+(b[1]-a[1])*u+tx*offset,angle:Math.atan2(ty,tx),segment:i}}walked+=len}return{x:0,y:0,angle:0,segment:0}}
+export function nearestOnTrack(track,x,y){let best={distance:Infinity,along:0,lateral:0};let walked=0;for(let i=0;i<track.points.length;i++){const a=track.points[i],b=track.points[(i+1)%track.points.length],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),u=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(len*len))),px=a[0]+dx*u,py=a[1]+dy*u,dist=Math.hypot(x-px,y-py);if(dist<best.distance)best={distance:dist,along:walked+u*len,segment:i,lateral:((x-px)*(-dy)+(y-py)*dx)/len};walked+=len}return best}
