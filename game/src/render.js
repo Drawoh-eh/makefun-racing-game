@@ -1,4 +1,5 @@
 import { nearestOnTrack, pointAt } from './tracks.js';
+import { seededRandom } from './random.js';
 
 const sceneDetailsCache = new WeakMap();
 
@@ -26,6 +27,7 @@ export function drawWorld(context, race, screenWidth, screenHeight, zoom = 1, ca
   drawPlayerMarker(context, player);
 
   context.restore();
+  drawSpeedAtmosphere(context, player, race.raceTime, screenWidth, screenHeight);
   return { scale, cameraX: cameraTarget.x, cameraY: cameraTarget.y };
 }
 
@@ -35,7 +37,27 @@ function drawGround(context, track) {
 
   if (track.theme === 'harbor') drawHarborGround(context);
   const sceneDetails = getSceneDetails(track);
+  sceneDetails.groundPatches.forEach(patch => drawGroundPatch(context, track.theme, patch));
   sceneDetails.sites.forEach(site => drawScenerySite(context, track.theme, site));
+  drawStartGrandstand(context, track);
+}
+
+function drawGroundPatch(context, theme, patch) {
+  if (theme === 'harbor' && (patch.x < -540 || patch.x > 540)) return;
+  context.fillStyle = theme === 'canyon'
+    ? (patch.variant ? 'rgba(216,172,111,0.095)' : 'rgba(54,42,32,0.075)')
+    : theme === 'harbor'
+      ? (patch.variant ? 'rgba(225,203,159,0.13)' : 'rgba(93,122,83,0.075)')
+      : (patch.variant ? 'rgba(112,143,88,0.12)' : 'rgba(27,59,45,0.09)');
+  context.beginPath();
+  context.ellipse(patch.x, patch.y, patch.rx, patch.ry, patch.angle, 0, Math.PI * 2);
+  context.fill();
+  if (patch.variant === 2 && theme !== 'harbor') {
+    context.fillStyle = theme === 'canyon' ? 'rgba(225,191,135,0.10)' : 'rgba(150,161,105,0.10)';
+    context.beginPath();
+    context.ellipse(patch.x + patch.rx * 0.22, patch.y - patch.ry * 0.12, patch.rx * 0.42, patch.ry * 0.32, patch.angle, 0, Math.PI * 2);
+    context.fill();
+  }
 }
 
 function groundColor(theme) {
@@ -65,6 +87,19 @@ function drawHarborGround(context) {
     context.lineTo(-560, y + 18);
     context.moveTo(560, y - 12);
     context.lineTo(1500, y + 9);
+    context.stroke();
+  }
+
+  for (let index = 0; index < 62; index++) {
+    const y = -1510 + index * 49;
+    const drift = (index * 67) % 180;
+    context.strokeStyle = index % 3 ? 'rgba(174,220,205,0.19)' : 'rgba(226,208,160,0.16)';
+    context.lineWidth = index % 4 === 0 ? 2 : 1;
+    context.beginPath();
+    context.moveTo(-1460 + drift, y);
+    context.lineTo(-1388 + drift, y + 5);
+    context.moveTo(1120 - drift, y + 10);
+    context.lineTo(1202 - drift, y + 6);
     context.stroke();
   }
 
@@ -136,6 +171,7 @@ function getSceneDetails(track) {
   const details = {
     sites: buildScenerySites(track),
     cornerMarkers: buildCornerMarkers(track),
+    groundPatches: buildGroundPatches(track),
   };
   sceneDetailsCache.set(track, details);
   return details;
@@ -143,7 +179,7 @@ function getSceneDetails(track) {
 
 function buildScenerySites(track) {
   const sites = [];
-  const spacing = 132;
+  const spacing = 112;
   const count = Math.ceil(track.length / spacing);
 
   for (let index = 0; index < count; index++) {
@@ -168,6 +204,9 @@ function buildScenerySites(track) {
         size,
         variant: index,
         side,
+        distance,
+        offset,
+        track,
       });
     }
   }
@@ -178,6 +217,119 @@ function drawScenerySite(context, theme, site) {
   if (theme === 'harbor') drawHarborTree(context, site);
   else if (theme === 'canyon') drawCanyonRock(context, site);
   else drawSummitPine(context, site);
+  drawTracksideProps(context, theme, site);
+}
+
+function buildGroundPatches(track) {
+  const random = seededRandom(9137 + track.index * 101);
+  const minX = Math.min(...track.points.map(point => point[0])) - 260;
+  const maxX = Math.max(...track.points.map(point => point[0])) + 260;
+  const minY = Math.min(...track.points.map(point => point[1])) - 260;
+  const maxY = Math.max(...track.points.map(point => point[1])) + 260;
+  return Array.from({ length: 190 }, () => ({
+    x: minX + random() * (maxX - minX),
+    y: minY + random() * (maxY - minY),
+    rx: 24 + random() * 78,
+    ry: 16 + random() * 48,
+    angle: random() * Math.PI,
+    variant: Math.floor(random() * 3),
+  }));
+}
+
+function drawTracksideProps(context, theme, site) {
+  const tangent = pointAt(site.track, site.distance).angle;
+  const outwardX = Math.sin(tangent) * site.side;
+  const outwardY = -Math.cos(tangent) * site.side;
+  const x = site.x + outwardX * 25;
+  const y = site.y + outwardY * 25;
+
+  if (site.variant % 3 === 0) {
+    drawBush(context, x, y, theme === 'canyon' ? '#68714a' : '#56734e', 10 + site.variant % 7);
+    drawBush(context, x + outwardX * 10 - outwardY * 8, y + outwardY * 10 + outwardX * 8, '#718252', 7);
+  } else if (site.variant % 3 === 1) {
+    drawSmallRock(context, x, y, theme === 'canyon' ? '#a78356' : '#596358', 9 + site.variant % 6);
+    drawSmallRock(context, x + outwardX * 12 + 5, y + outwardY * 12 - 5, '#776b56', 6);
+  } else {
+    drawCone(context, x, y);
+  }
+
+  if (site.variant % 5 === 0) drawTrackSign(context, site.x, site.y, site.side);
+  if (site.variant % 7 === 0) drawTireStack(context, site.x - outwardX * 8, site.y - outwardY * 8);
+}
+
+function drawBush(context, x, y, color, radius) {
+  context.fillStyle = 'rgba(19,29,27,0.22)';
+  context.beginPath();
+  context.ellipse(x + 3, y + 5, radius * 1.2, radius * 0.65, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = color;
+  context.beginPath();
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = 'rgba(211,205,145,0.24)';
+  context.beginPath();
+  context.arc(x - radius * 0.28, y - radius * 0.25, radius * 0.38, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawSmallRock(context, x, y, color, size) {
+  context.fillStyle = 'rgba(23,27,24,0.28)';
+  context.beginPath();
+  context.ellipse(x + 3, y + 4, size * 1.1, size * 0.65, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = color;
+  context.beginPath();
+  context.moveTo(x - size, y + size * 0.15);
+  context.lineTo(x - size * 0.35, y - size * 0.75);
+  context.lineTo(x + size * 0.55, y - size * 0.55);
+  context.lineTo(x + size, y + size * 0.2);
+  context.lineTo(x + size * 0.35, y + size * 0.68);
+  context.closePath();
+  context.fill();
+}
+
+function drawTrackSign(context, x, y, side) {
+  context.save();
+  context.translate(x + side * 9, y - 23);
+  context.fillStyle = '#283a38';
+  context.fillRect(-2, 5, 4, 21);
+  context.fillStyle = '#f0ca6f';
+  context.beginPath();
+  context.roundRect(-14, -8, 28, 16, 4);
+  context.fill();
+  context.fillStyle = '#253735';
+  context.font = '900 8px system-ui';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText('GP', 0, 0);
+  context.restore();
+}
+
+function drawStartGrandstand(context, track) {
+  const stand = pointAt(track, -145, track.width / 2 + 108);
+  context.save();
+  context.translate(stand.x, stand.y);
+  context.rotate(stand.angle);
+  context.fillStyle = 'rgba(20,31,29,0.25)';
+  context.fillRect(-59, -24, 118, 52);
+  context.fillStyle = '#59463a';
+  context.fillRect(-55, -28, 110, 42);
+  for (let row = 0; row < 3; row++) {
+    context.fillStyle = row % 2 ? '#c47e52' : '#e4b85f';
+    context.fillRect(-49 + row * 5, -22 + row * 10, 98 - row * 10, 7);
+    for (let seat = 0; seat < 8; seat++) {
+      context.fillStyle = ['#d75e4e', '#eee3c8', '#6ca99a'][seat % 3];
+      context.fillRect(-42 + seat * 11 + row * 2, -21 + row * 10, 5, 5);
+    }
+  }
+  context.fillStyle = '#1d3837';
+  context.fillRect(-58, -41, 116, 12);
+  context.fillStyle = '#f3d477';
+  context.font = '900 8px system-ui';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText('DRIFTLINE GP', 0, -35);
+  context.restore();
 }
 
 function drawHarborTree(context, site) {
@@ -460,23 +612,63 @@ function drawGridSlots(context, cars) {
 function drawDriftEffects(context, cars) {
   for (const car of cars) {
     for (const mark of car.marks) {
-      context.globalAlpha = Math.max(0, mark.alpha) * 0.82;
-      context.fillStyle = '#121718';
+      context.globalAlpha = Math.max(0, mark.alpha) * 0.88;
+      context.fillStyle = '#0c1112';
+      context.save();
+      context.translate(mark.x, mark.y);
+      context.rotate(mark.angle || 0);
       context.beginPath();
-      context.arc(mark.x, mark.y, 3.4, 0, Math.PI * 2);
+      context.ellipse(0, 0, 5.2, 3.3, 0, 0, Math.PI * 2);
       context.fill();
+      context.restore();
     }
 
     for (const puff of car.smoke) {
-      const strength = Math.max(0, puff.life / 0.65);
-      context.globalAlpha = Math.min(0.5, strength * 0.48);
-      context.fillStyle = '#e3e8e3';
+      const age = 1 - Math.max(0, puff.life / puff.maxLife);
+      const growth = Math.sin(age * Math.PI * 0.5);
+      const strength = Math.max(0, puff.life / puff.maxLife);
+      const radius = puff.size + growth * (puff.layer ? 15 : 10);
+      context.globalAlpha = Math.min(0.34, strength * (puff.layer ? 0.28 : 0.38));
+      context.fillStyle = puff.layer ? '#cbd4cf' : '#f0eee4';
       context.beginPath();
-      context.arc(puff.x, puff.y, 7 + (1 - strength) * 11, 0, Math.PI * 2);
+      context.ellipse(puff.x, puff.y, radius * 1.28, radius * 0.78, 0, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = Math.min(0.2, strength * 0.16);
+      context.fillStyle = '#fffaf0';
+      context.beginPath();
+      context.arc(puff.x - radius * 0.2, puff.y - radius * 0.15, radius * 0.46, 0, Math.PI * 2);
       context.fill();
     }
   }
   context.globalAlpha = 1;
+}
+
+function drawSpeedAtmosphere(context, player, raceTime, width, height) {
+  const speed = Math.max(0, player.speed - 155);
+  if (speed <= 0) return;
+  const pulse = 0.8 + Math.sin(raceTime * 4.2) * 0.2;
+  const strength = Math.min(0.12, speed / 1250) * pulse;
+  const gradient = context.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.22,
+    width / 2, height / 2, Math.max(width, height) * 0.7);
+  gradient.addColorStop(0, 'rgba(4,14,16,0)');
+  gradient.addColorStop(0.72, `rgba(4,14,16,${strength * 0.24})`);
+  gradient.addColorStop(1, `rgba(4,14,16,${strength})`);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, width, height);
+
+  if (speed < 28) return;
+  context.strokeStyle = `rgba(235,246,232,${Math.min(0.12, speed / 1800)})`;
+  context.lineWidth = 1.5;
+  for (let index = 0; index < 10; index++) {
+    const side = index % 2 ? 1 : -1;
+    const y = ((index * 83 + raceTime * (70 + index * 4)) % (height + 80)) - 40;
+    const length = 18 + index % 4 * 8;
+    const edgeX = side < 0 ? 8 + index * 3 : width - 8 - index * 3;
+    context.beginPath();
+    context.moveTo(edgeX, y);
+    context.lineTo(edgeX - side * length, y + (index % 3 - 1) * 5);
+    context.stroke();
+  }
 }
 
 function drawCar(context, car) {
