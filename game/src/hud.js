@@ -22,8 +22,31 @@ export function drawHud(context, race, width, height) {
   drawMinimap(context, race, width - 214, 252, 190);
   drawCountdown(context, race, width);
   drawRaceBanner(context, race, width, height);
+  drawDriftFeedback(context, player, width, height);
 
   if (race.phase === 'racing') drawDrivingControls(context, width, height);
+  context.restore();
+}
+
+function drawDriftFeedback(context, player, width, height) {
+  if (player.speed < 55 || (Math.abs(player.lastLateral) < 35 && player.driftTime <= 0)) return;
+  const pulse = 0.88 + Math.min(0.12, player.driftTime * 0.08);
+  context.save();
+  context.globalAlpha = pulse;
+  context.fillStyle = '#071817df';
+  context.beginPath();
+  context.roundRect(width / 2 - 104, height * 0.71, 208, 58, 14);
+  context.fill();
+  context.strokeStyle = '#f1bd64';
+  context.lineWidth = 1.5;
+  context.stroke();
+  context.textAlign = 'center';
+  context.fillStyle = '#ffd775';
+  context.font = '1000 22px system-ui';
+  context.fillText('DRIFT!', width / 2, height * 0.71 + 25);
+  context.fillStyle = '#c9e2d6';
+  context.font = '800 12px system-ui';
+  context.fillText(`STYLE  ${String(player.stylePoints || 0).padStart(5, '0')}`, width / 2, height * 0.71 + 45);
   context.restore();
 }
 
