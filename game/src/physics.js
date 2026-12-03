@@ -25,6 +25,8 @@ export function createCar({ driver, type, track, index, player = false }) {
     offset,
     marks: [],
     smoke: [],
+    stylePoints: 0,
+    driftTime: 0,
     scrape: 0,
     lastLateral: 0,
   };
@@ -97,15 +99,29 @@ function recordDriftEffects(car, handbrake, sideSpeed, dt) {
     for (const wheelSide of [-1, 1]) {
       const wheelX = rearX - Math.sin(car.angle) * wheelSide * 7;
       const wheelY = rearY + Math.cos(car.angle) * wheelSide * 7;
-      car.marks.push({ x: wheelX, y: wheelY, alpha: 1 });
-      if (car.smoke.length < 15) {
-        car.smoke.push({ x: wheelX, y: wheelY, life: 0.65 });
+      car.marks.push({ x: wheelX, y: wheelY, angle: car.angle, alpha: 1 });
+      for (let layer = 0; layer < 2; layer++) {
+        if (car.smoke.length >= 180) car.smoke.shift();
+        const life = layer === 0 ? 0.88 : 1.12;
+        const spread = layer === 0 ? 0 : 7;
+        car.smoke.push({
+          x: wheelX - forwardX * spread,
+          y: wheelY - forwardY * spread,
+          life,
+          maxLife: life,
+          size: layer === 0 ? 9 : 13,
+          layer,
+        });
       }
     }
+    car.driftTime += dt;
+    car.stylePoints += Math.floor(Math.abs(sideSpeed) * dt * 0.45);
+  } else {
+    car.driftTime = Math.max(0, car.driftTime - dt * 2);
   }
 
-  for (const mark of car.marks) mark.alpha -= dt * 0.12;
-  car.marks = car.marks.filter(mark => mark.alpha > 0).slice(-180);
+  for (const mark of car.marks) mark.alpha -= dt * 0.055;
+  car.marks = car.marks.filter(mark => mark.alpha > 0).slice(-420);
   for (const puff of car.smoke) puff.life -= dt;
   car.smoke = car.smoke.filter(puff => puff.life > 0);
 }
