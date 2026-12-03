@@ -44,10 +44,21 @@ function stageStartingGrid(race) {
 }
 
 function runStagedRace(race, shotName) {
-  const driftTarget = shotName === 'drift' ? distanceToVertex(race.track, 5) : 0;
+  // This corner falls inside the mid-lap capture window with the separated pack.
+  const driftTarget = shotName === 'drift' ? distanceToVertex(race.track, 6) : 0;
   const maxFrames = shotName === 'finish' ? 18000 : 12000;
+  let driftPackPositioned = false;
 
   for (let frame = 0; frame < maxFrames; frame++) {
+    if (shotName === 'drift' && !driftPackPositioned) {
+      const player = race.cars.find(car => car.player);
+      if (player.lap === 1 && race.raceTime - (player.lastLapAt || 0) < 0.35) {
+        for (const car of race.cars) {
+          if (!car.player) car.offset = -27;
+        }
+        driftPackPositioned = true;
+      }
+    }
     const controls = race.cars.map(car => autopilotInput(car, race.cars, race.track));
     if (shotName === 'drift') {
       addPlayerDriftInput(race, controls, driftTarget);
@@ -88,13 +99,19 @@ function isStagedMomentReady(race, shotName) {
 
   if (shotName === 'drift') {
     const slipAngle = getSlipAngle(player);
+    const playerPosition = standings(race).indexOf(player) + 1;
     return player.lap === 1
       && currentLapTime >= 5.5
       && currentLapTime <= 9
       && Math.abs(player.lastLateral) > 45
       && slipAngle > 0.7
+      && playerPosition >= 2
+      && playerPosition <= 6
       && player.speed > 45
-      && player.marks.length >= 20;
+      && player.marks.length >= 20
+      && player.smoke.length > 0
+      && race.cars.filter(car => car !== player
+        && Math.hypot(car.x - player.x, car.y - player.y) < 550).length >= 2;
   }
 
   return shotName !== 'finish';
